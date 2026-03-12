@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body style="margin:0;padding:0;background:transparent;">
+<script>
+window.addEventListener('message', function(event) {
+    const d = event.data;
+    if (!d || d.action !== 'generatePDF') return;
+    buildPDF(d);
+});
+
+function buildPDF(d) {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, H = 297;
+
+    // BACKGROUND
+    doc.setFillColor(26, 26, 46);
+    doc.rect(0, 0, W, H, 'F');
+
+    // WATERMARK
+    doc.saveGraphicsState();
+    doc.setGState(new doc.GState({ opacity: 0.05 }));
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(80);
+    doc.setTextColor(0, 170, 255);
+    doc.text('ESTIMATE', W / 2, H / 2, { align: 'center', angle: 45 });
+    doc.restoreGraphicsState();
+
+    // HEADER BAR
+    doc.setFillColor(0, 100, 180);
+    doc.rect(0, 0, W, 24, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(255, 215, 0);
+    doc.text('YOUR ESTIMATE BILL', 14, 15);
+    doc.setFontSize(9);
+    doc.setTextColor(200, 230, 255);
+    doc.text('Date: ' + d.today, W - 14, 15, { align: 'right' });
+
+    // TILE SELECTED
+    doc.setFontSize(12);
+    doc.setTextColor(0, 170, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Tile Selected: ' + d.tileName, 14, 36);
+
+    // COST BREAKDOWN LABEL
+    doc.setFontSize(11);
+    doc.setTextColor(255, 215, 0);
+    doc.text('Cost Breakdown:', 14, 46);
+
+    var y = 56;
+
+    function row(label, value) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10.5);
+        doc.setTextColor(136, 204, 255);
+        doc.text(label, 20, y);
+        doc.setTextColor(0, 170, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.text(String(value), W - 20, y, { align: 'right' });
+        y += 9;
+    }
+
+    function divider() {
+        doc.setDrawColor(0, 100, 160);
+        doc.setLineWidth(0.4);
+        doc.line(20, y - 2, W - 20, y - 2);
+        y += 5;
+    }
+
+    row('Tile Price:',  d.tilePrice + ' / sq ft');
+    row('Total Area:',  d.totalSqFt + ' sq ft  (' + d.totalSqM + ' sq m)');
+    y += 2; divider();
+
+    row('Tiles:',    '$' + d.costTiles);
+    row('Adhesive:', '$' + d.costAdhesive);
+    row('Labour:',   '$' + d.costLabour);
+    row('Grout:',    '$' + d.costGrout);
+    y += 2; divider();
+
+    row('Subtotal:',  '$' + d.subtotal);
+    row('HST (13%):', '$' + d.tax);
+    y += 2; divider();
+
+    // GRAND TOTAL BOX
+    doc.setFillColor(0, 60, 120);
+    doc.roundedRect(14, y - 2, W - 28, 16, 3, 3, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(255, 215, 0);
+    doc.text('GRAND TOTAL:', 20, y + 9);
+    doc.text('$' + d.grandTotal + ' CAD', W - 20, y + 9, { align: 'right' });
+    y += 26;
+
+    // ROOM BREAKDOWN
+    var rooms = d.rooms;
+    if (rooms && rooms.length > 0) {
+        doc.setFontSize(11);
+        doc.setTextColor(255, 215, 0);
+        doc.setFont('helvetica', 'bold');
+        doc.text('Room Breakdown:', 14, y);
+        y += 10;
+
+        rooms.forEach(function(room) {
+            if (y > H - 40) {
+                doc.addPage();
+                doc.setFillColor(26, 26, 46);
+                doc.rect(0, 0, W, H, 'F');
+                y = 20;
+            }
+
+            doc.setFillColor(13, 27, 62);
+            doc.setDrawColor(0, 100, 160);
+            doc.setLineWidth(0.4);
+            doc.roundedRect(14, y - 4, W - 28, 30, 3, 3, 'FD');
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10);
+            doc.setTextColor(255, 215, 0);
+            doc.text(room.name, 20, y + 4);
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.5);
+            doc.setTextColor(136, 204, 255);
+            doc.text('Area:', 20, y + 13);
+            doc.setTextColor(0, 170, 255);
+            doc.text(room.areaSqFt + ' sq ft  (' + room.areaSqM + ' sq m)', 45, y + 13);
+
+            doc.setTextColor(136, 204, 255);
+            doc.text('Tiles Needed:', 20, y + 21);
+            doc.setTextColor(0, 170, 255);
+            doc.text(room.tilesNeeded + ' tiles', 58, y + 21);
+
+            y += 36;
+        });
+    }
+
+    // FOOTER
+    doc.setFillColor(0, 80, 150);
+    doc.rect(0, H - 16, W, 16, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(180, 220, 255);
+    doc.text(
+        'This is a computer-generated estimate. Prices are subject to change.',
+        W / 2, H - 6, { align: 'center' }
+    );
+
+    // DOWNLOAD
+    doc.save('Tiling_Estimate_Bill.pdf');
+}
+</script>
+</body>
+</html>
